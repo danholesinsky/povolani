@@ -1,4 +1,4 @@
-# povolani
+# Povolání
 
 Statická hra v HTML, CSS a JavaScriptu pro Safari na iPadu. GitHub Pages publikuje kořen větve `main` pod cestou `/povolani/`. Používej relativní cesty.
 
