@@ -6,16 +6,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Povolání</title>
   <link rel="icon" href="./ikony.webp">
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="./style.css?v=4">
   <script defer src="./three.min.js"></script>
-  <script defer src="./town.js?v=3"></script>
-  <script defer src="./game.js?v=3"></script>
+  <script defer src="./town.js?v=4"></script>
+  <script defer src="./safari.js?v=4"></script>
+  <script defer src="./game.js?v=4"></script>
 </head>
 <body>
   <div id="town">
     <canvas id="view" aria-label="Městečko"></canvas>
     <div id="labels"></div>
     <div id="stick" aria-label="Řízení postavy"><div></div></div>
+    <span id="walkHint" class="tip">Klepni na cestu</span>
     <button id="places">Kam jít?</button>
     <button id="enter" class="action" hidden></button>
   </div>
@@ -34,6 +36,11 @@
       </div>
       <canvas id="loom" width="1600" height="640" aria-label="Obtáhni vzor na látce"></canvas>
       <div id="hint" aria-live="polite"></div>
+    </section>
+    <section id="reserve" hidden>
+      <p class="tip" id="advice" aria-live="polite"></p>
+      <div class="field"><canvas id="meadow" width="1440" height="960" aria-label="Výběh safari"></canvas></div>
+      <div id="tools"></div>
     </section>
     <section id="paper" hidden></section>
   </main>

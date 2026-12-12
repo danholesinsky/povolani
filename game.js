@@ -8,9 +8,9 @@ const yarns = [
 ];
 const key = "povolani:hra1";
 const initial = {money:5, food:2, yarn:0, stitches:0, stock:[0,0,0], customer:0, care:[0,0], leaves:3};
-const extra = {rug:false, rugs:[0,0,0], floor:0, flowers:0, vase:false, growth:0, safari:[0,0,0], shifts:0};
+const extra = {habitat:{plants:[],animals:[null,null,null],swept:0},rug:false, rugs:[0,0,0], floor:0, flowers:0, vase:false, growth:0, safari:[0,0,0], shifts:0};
 function validExtra(s) {
-  return typeof s.rug==="boolean" && Array.isArray(s.rugs) && s.rugs.length===3 && s.rugs.every(count) &&
+  return validHabitat(s.habitat) && typeof s.rug==="boolean" && Array.isArray(s.rugs) && s.rugs.length===3 && s.rugs.every(count) &&
     between(s.floor,3) && count(s.flowers) && typeof s.vase==="boolean" && between(s.growth,4) &&
     Array.isArray(s.safari) && s.safari.length===3 && s.safari.every(n=>between(n,3)) && count(s.shifts);
 }
@@ -61,6 +61,7 @@ function save() {
 function show(index) {
   stop();
   page = index;
+  if(index!==1 && index!==2)returnToSafari=false;
   $("#toast").hidden = true;
   render();
   paper.scrollTop = 0;
@@ -80,7 +81,9 @@ function render() {
   town?.setActive(page===-1);
   const working=page===0 && state.yarn!==null;
   $("#work").hidden=!working;
-  paper.hidden=working || page===-1;
+  paper.hidden=working || page===-1 || page===4;
+  $("#reserve").hidden=page!==4;
+  if(page!==4)closeSafari();
   paper.replaceChildren();
   if(working) workshop();
   else if(page===1 || page===2) market();
@@ -104,7 +107,7 @@ function update(message) {
 }
 function map(){
   element(paper,"h2","Kam půjdeme?");
-  if(town) element(paper,"p","Vlevo dole řídíš postavu. Tahem po krajině se rozhlédneš.");
+  if(town) element(paper,"p","Klepni na cestu nebo použij páčku vlevo dole. Tahem po krajině se rozhlédneš.");
   for(const [id,name] of sites) {
     const item=element(paper,"div","","line");
     element(item,"span",name);
@@ -124,8 +127,8 @@ function pattern(rug) {
     }
   } else {
     for(let i=0;i<=36;i++){
-      const f=i%12;
-      points.push([115+i*570/36,160+75*Math.cos(f*Math.PI/6)]);
+      const a=i*Math.PI/18;
+      points.push([400-274*Math.cos(a),160-82*Math.sin(a)]);
     }
   }
   return points;
@@ -140,7 +143,7 @@ function stroke(points,color,width) {
 }
 function draw() {
   const [dark,mid,light]=yarns[state.yarn].colors;
-  const points=currentPattern(),n=state.stitches;
+  const points=currentPattern(),n=drag?.n ?? state.stitches;
   ctx.setTransform(2,0,0,2,0,0);
   ctx.clearRect(0,0,800,320);
   ctx.lineCap=ctx.lineJoin="round";
@@ -159,11 +162,12 @@ function draw() {
   ctx.setLineDash([6,7]);
   stroke(points,"#fff5cf",5);
   ctx.setLineDash([]);
-  stroke(points.slice(0,n+1),dark,18);
-  stroke(points.slice(0,n+1),"#ffda57",12);
-  stroke(points.slice(0,n+1),"#fff5bc",4);
+  const thread=drag ? drag.ink : points.slice(0,n+1);
+  stroke(thread,dark,17);
+  stroke(thread,"#ffda57",12);
+  stroke(thread,"#fff5bc",4);
   if(n<36) {
-    const [a,b]=points[n], [u,v]=points[n+1];
+    const [a,b]=drag?.p ?? points[n], [u,v]=points[n+1];
     ctx.fillStyle="#fffbea";ctx.beginPath();ctx.arc(a,b,21,0,Math.PI*2);ctx.fill();
     ctx.save();ctx.translate(a,b);ctx.rotate(Math.atan2(v-b,u-a));
     stroke([[-6,-9],[6,0],[-6,9]],"#206453",6);
@@ -183,7 +187,7 @@ function workshop(){
   if(n===36) {
     button(hint,"Prodávat",()=>finish(1));
     if(state.rug) button(hint,"Vzít domů",()=>finish(6));
-  } else element(hint,"span","Táhni od šipky po vzoru","tip");
+  } else element(hint,"span","Obtáhni vzor od šipky jedním tahem","tip");
   draw();
 }
 function finish(destination){
@@ -199,37 +203,53 @@ function coords(e) {
   return [(e.clientX-r.left)*800/r.width,(e.clientY-r.top)*320/r.height];
 }
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-function stop(){drag=null;}
+// A partial stroke is only a preview. Preserve already earned legacy stitches.
+function stop(){
+  if(!drag)return;
+  drag=null;
+  workshop();
+}
 canvas.onpointerdown=e=>{
   if(!e.isPrimary || state.stitches===36 || e.button!==0)return;
-  const p=coords(e);
-  if(dist(p,currentPattern()[state.stitches])>32)return;
-  drag={id:e.pointerId,p};
+  const p=coords(e),path=currentPattern();
+  if(dist(p,path[state.stitches])>35)return notify("Začni na bílé šipce.");
+  drag={id:e.pointerId,p,path,n:state.stitches,ink:path.slice(0,state.stitches+1)};
   canvas.setPointerCapture(e.pointerId);
+  $("#toast").hidden=true;
 };
-canvas.onpointermove=e=>{
+function trace(e){
   if(!drag || e.pointerId!==drag.id)return;
-  const path=currentPattern(),n=state.stitches;
-  const p=coords(e),from=drag.p,steps=Math.ceil(dist(p,from)/5);
+  const {path,p:from}=drag,p=coords(e),steps=Math.ceil(dist(p,from)/4);
   for(let i=1;i<=steps;i++){
     const q=from.map((v,k)=>v+(p[k]-v)*i/steps);
-    const a=path[state.stitches],b=path[state.stitches+1];
-    if(dist(q,b)<=Math.min(18,dist(a,b)*.62)){
-      if(++state.stitches===36){stop();break;}
-    } else if(dist(q,a)>dist(a,b)+21) {stop();break;}
-  }
-  if(drag)drag.p=p;
-  if(n!==state.stitches){
-    save();
-    if(n===0 || state.stitches===36) workshop();
-    else {
-      $("progress").value=state.stitches;
-      $("#rows").textContent=state.stitches+" / 36";
-      draw();
+    const a=path[drag.n],b=path[drag.n+1];
+    // Keep the pencil in a corridor around the current segment.
+    const dx=b[0]-a[0],dy=b[1]-a[1];
+    const t=Math.max(0,Math.min(1,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/(dx*dx+dy*dy)));
+    if(dist(q,[a[0]+t*dx,a[1]+t*dy])>32){
+      stop();notify("Mimo vzor. Zkus to znovu od šipky.");return;
+    }
+    if(t>=.88 || (t>.48 && dist(q,b)<14)){
+      if(++drag.n===36){
+        drag=null;state.stitches=36;save();workshop();return;
+      }
     }
   }
+  drag.p=p;
+  if(dist(drag.ink.at(-1),p)>2)drag.ink.push(p);
+  $("progress").value=drag.n;
+  $("#rows").textContent=drag.n+" / 36";
+  draw();
+}
+canvas.onpointermove=trace;
+canvas.onpointerup=e=>{
+  if(drag?.id!==e.pointerId)return;
+  trace(e);
+  if(drag){stop();notify("Zkus celý vzor bez zvednutí prstu.");}
 };
-canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=stop;
+canvas.onlostpointercapture=canvas.onpointercancel=e=>{
+  if(drag?.id===e.pointerId || !e.pointerId)stop();
+};
 document.addEventListener("visibilitychange",stop);
 window.addEventListener("pagehide",stop);
 window.addEventListener("resize",stop);
@@ -240,6 +260,7 @@ function market(){
   for(const [id,label] of [[2,"Kupovat"],[1,"Prodávat"]])
     button(pair,label,()=>show(id),id===page?"action":"");
   if(page===1)stall();else shop();
+  if(returnToSafari)button(paper,"Zpět na safari",()=>show(4));
 }
 function lineItem(id,label,action,handler,cls="") {
   const item = element(paper,"div","","line");
@@ -395,26 +416,6 @@ function home(){
     });
     else button(controls,"Vypěstovat květinu",()=>show(5));
     controls.lastChild.scrollIntoView({block:"nearest"});
-  });
-}
-function safari(){
-  element(paper,"h2","Safari");
-  element(paper,"p","Postarej se o zvířata a získej za každý úkol 2 mince.");
-  ["🦒 Žirafa","🦓 Zebra","🐘 Slon"].forEach((name,i)=>{
-    const line=element(paper,"div","","line");
-    element(line,"span",name,"animal");
-    const step=state.safari[i];
-    if(step===3) return element(line,"b","Hotovo ♥");
-    const feed=step===2;
-    button(line,feed ? (state.food?"Nakrm mě":"Koupit jídlo") :
-      [["Doplnit vodu","Uklidit výběh"],["Vyčesat","Přinést seno"],["Osprchovat","Přinést míč"]][i][step],()=>{
-      if(feed && !state.food)return show(2);
-      if(feed)state.food--;
-      state.money+=2;state.safari[i]++;update("Děkuji! +2 mince");
-    });
-  });
-  if(state.safari.every(n=>n===3))button(paper,"Další směna",()=>{
-    state.safari.fill(0);save();render();
   });
 }
 const jobs=[

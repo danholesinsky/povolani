@@ -122,3 +122,30 @@ button:disabled {background:#d9e3be;color:#31503b;box-shadow:none}
   #loom {width:100%;height:52%}
   nav button {flex-direction:row}
 }
+#walkHint {position:absolute;bottom:5%;left:50%;transform:translateX(-50%);pointer-events:none}
+#reserve {
+  position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  gap:9px;justify-items:center;align-items:center;
+}
+#reserve .tip {padding:.45em 1em}
+.field {position:relative;align-self:stretch;width:100%;max-width:1250px;min-height:0}
+#meadow {position:absolute;inset:0;
+  width:100%;height:100%;max-width:1250px;touch-action:none;cursor:crosshair;
+  background:url(./safari.webp) center/100% 100%;
+  border:3px solid #884524;border-radius:20px;box-shadow:0 3px #884524;
+}
+#tools {
+  display:flex;flex-wrap:wrap;justify-content:center;gap:4px;
+  background:#fff8df;border:3px solid #884524;border-radius:18px;padding:4px;
+}
+#tools button {padding:.35em .55em;min-height:44px}
+#tools [aria-pressed=true] {background:#ffd898;box-shadow:inset 0 0 0 2px #d99243}
+@media(min-aspect-ratio:3/2){
+  .field {max-width:145vh}
+  #tools button {font-size:15px}
+}
+@media(max-width:700px){
+  #walkHint {bottom:22%}
+  #tools button {font-size:14px;padding:.2em .3em}
+  #hint {gap:3px}
+}

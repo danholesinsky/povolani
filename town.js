@@ -220,13 +220,40 @@ function makeTown(sites, visit) {
   };
   stick.onpointermove=moveStick;
   stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=reset;
+  // Project a tap through the camera onto the square's ground plane.
+  const marker=part(scene,round,0xfffc92,0,.06,0,.7,.04,.7,0,true);
+  marker.visible=false;
   view.onpointerdown=e=>{
-    auto=null;look=e.clientX;view.setPointerCapture(e.pointerId);
+    if(!e.isPrimary || e.button!==0)return;
+    auto=null;
+    look={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+    view.setPointerCapture(e.pointerId);
   };
   view.onpointermove=e=>{
-    if(look!==null){heading+=(look-e.clientX)*.006;look=e.clientX;}
+    if(look?.id!==e.pointerId)return;
+    if(Math.hypot(e.clientX-look.x,e.clientY-look.y)>8)look.moved=true;
+    if(look.moved){
+      heading+=(look.x-e.clientX)*.006;
+      look.x=e.clientX;
+    }
   };
-  view.onpointerup=view.onpointercancel=view.onlostpointercapture=()=>look=null;
+  view.onpointerup=e=>{
+    if(look?.id!==e.pointerId)return;
+    const tap=!look.moved;
+    look=null;
+    if(!tap)return;
+    const r=view.getBoundingClientRect();
+    const ray=new T.Vector3((e.clientX-r.left)*2/r.width-1,1-(e.clientY-r.top)*2/r.height,.5)
+      .unproject(camera).sub(camera.position);
+    if(ray.y>=0)return;
+    const target=ray.multiplyScalar(-camera.position.y/ray.y).add(camera.position);
+    target.y=0;
+    if(target.length()>11.2)target.setLength(11.2);
+    auto={x:target.x,z:target.z};
+    marker.position.set(target.x,.06,target.z);
+    document.querySelector("#walkHint").hidden=true;
+  };
+  view.onpointercancel=view.onlostpointercapture=()=>look=null;
   enter.onclick=()=>{if(near) visit(near.id);};
   function resize(){
     reset();
@@ -251,8 +278,14 @@ function makeTown(sites, visit) {
       const angle=Math.atan2(Math.sin(diff),Math.cos(diff));
       heading+=Math.sign(angle)*Math.min(Math.abs(angle),dt*4);
       speed=Math.abs(angle)<.3 ? 1:0;
-      if(Math.hypot(dx,dz)<.6) {visit(auto.id);return;}
+      if(Math.hypot(dx,dz)<.32) {
+        if(auto.id!==undefined){visit(auto.id);return;}
+        auto=null;
+        speed=0;
+      }
     } else heading+=turn*dt*2.4;
+    marker.visible=!!auto && auto.id===undefined;
+    marker.scale.x=marker.scale.z=.66+.16*Math.sin(time*7);
     pos.x+=Math.sin(heading)*speed*dt*5.2;
     pos.z-=Math.cos(heading)*speed*dt*5.2;
     if(pos.length()>11.25) pos.setLength(11.25);
