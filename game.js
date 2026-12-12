@@ -8,10 +8,10 @@ const yarns = [
 ];
 const key = "povolani:hra1";
 const initial = {money:5, food:2, yarn:0, stitches:0, stock:[0,0,0], customer:0, care:[0,0], leaves:3};
-const extra = {habitat:{plants:[],animals:[null,null,null],swept:0},rug:false, rugs:[0,0,0], floor:0, flowers:0, vase:false, growth:0, safari:[0,0,0], shifts:0};
+const extra = {design:0,pieces:0,habitat:{plants:[],animals:[null,null,null],swept:0},rug:false, rugs:Array(rugSlots).fill(0), floor:0, flowers:0, vase:false, growth:0, safari:[0,0,0], shifts:0};
 function validExtra(s) {
-  return validHabitat(s.habitat) && typeof s.rug==="boolean" && Array.isArray(s.rugs) && s.rugs.length===3 && s.rugs.every(count) &&
-    between(s.floor,3) && count(s.flowers) && typeof s.vase==="boolean" && between(s.growth,4) &&
+  return validFlower(s) && validHabitat(s.habitat) && typeof s.rug==="boolean" && Array.isArray(s.rugs) && s.rugs.length===rugSlots && s.rugs.every(count) &&
+    between(s.floor,rugSlots) && count(s.flowers) && typeof s.vase==="boolean" && between(s.growth,4) &&
     Array.isArray(s.safari) && s.safari.length===3 && s.safari.every(n=>between(n,3)) && count(s.shifts);
 }
 const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 999999;
@@ -20,6 +20,9 @@ function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(key));
     const s = {...extra,...raw};
+    // Keep existing rugs in the first three slots, one per yarn.
+    if(Array.isArray(s.rugs) && s.rugs.length===3)
+      s.rugs=s.rugs.concat(Array(rugSlots-3).fill(0));
     if (validExtra(s) && Object.keys(s).length === Object.keys(initial).length + Object.keys(extra).length &&
         count(s.money) && count(s.food) && between(s.customer,1) &&
         Array.isArray(s.stock) && s.stock.length === 3 && s.stock.every(count) &&
@@ -133,7 +136,8 @@ function pattern(rug) {
   }
   return points;
 }
-const currentPattern=()=>pattern(state.rug);
+const currentPattern=()=>state.design && state.stitches!==36
+  ? templatePath(state.design,activePiece()) : pattern(state.rug);
 function stroke(points,color,width) {
   ctx.beginPath();
   points.forEach(([x,y])=>ctx.lineTo(x,y));
@@ -141,12 +145,47 @@ function stroke(points,color,width) {
   ctx.lineWidth=width;
   ctx.stroke();
 }
+// Only the left half changes while tracing a flower part.
+const guide=document.createElement("canvas");
+guide.width=800;
+guide.height=640;
+const guideContext=guide.getContext("2d");
 function draw() {
-  const [dark,mid,light]=yarns[state.yarn].colors;
+  const [dark,mid]=yarns[state.yarn].colors;
   const points=currentPattern(),n=drag?.n ?? state.stitches;
   ctx.setTransform(2,0,0,2,0,0);
-  ctx.clearRect(0,0,800,320);
   ctx.lineCap=ctx.lineJoin="round";
+  if(state.design && drag){
+    ctx.clearRect(0,0,400,320);
+    ctx.drawImage(guide,0,0,400,320);
+  } else {
+    ctx.clearRect(0,0,800,320);
+    if(state.design){
+      flowerBoard();
+      if(n===36)return;
+    } else drawFabric(dark,mid);
+    ctx.setLineDash([6,7]);
+    stroke(points,state.design?"#73462e":"#fff5cf",5);
+    ctx.setLineDash([]);
+    if(state.design){
+      guideContext.clearRect(0,0,guide.width,guide.height);
+      guideContext.drawImage(canvas,0,0);
+    }
+  }
+  const thread=drag ? drag.ink : points.slice(0,n+1);
+  stroke(thread,dark,17);
+  stroke(thread,"#ffda57",12);
+  stroke(thread,"#fff5bc",4);
+  if(n<36) {
+    const [a,b]=drag?.p ?? points[n], [u,v]=points[n+1];
+    ctx.fillStyle="#fffbea";ctx.beginPath();ctx.arc(a,b,21,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle="#206453";ctx.lineWidth=3;ctx.stroke();
+    ctx.save();ctx.translate(a,b);ctx.rotate(Math.atan2(v-b,u-a));
+    stroke([[-6,-9],[6,0],[-6,9]],"#206453",6);
+    ctx.restore();
+  }
+}
+function drawFabric(dark,mid){
   const x=state.rug?188:64,y=state.rug?6:34;
   ctx.fillStyle=dark;
   ctx.beginPath();
@@ -159,39 +198,38 @@ function draw() {
     }
     ctx.strokeStyle=mid;ctx.lineWidth=6;ctx.stroke();
   }
-  ctx.setLineDash([6,7]);
-  stroke(points,"#fff5cf",5);
-  ctx.setLineDash([]);
-  const thread=drag ? drag.ink : points.slice(0,n+1);
-  stroke(thread,dark,17);
-  stroke(thread,"#ffda57",12);
-  stroke(thread,"#fff5bc",4);
-  if(n<36) {
-    const [a,b]=drag?.p ?? points[n], [u,v]=points[n+1];
-    ctx.fillStyle="#fffbea";ctx.beginPath();ctx.arc(a,b,21,0,Math.PI*2);ctx.fill();
-    ctx.save();ctx.translate(a,b);ctx.rotate(Math.atan2(v-b,u-a));
-    stroke([[-6,-9],[6,0],[-6,9]],"#206453",6);
-    ctx.restore();
-  }
 }
 function workshop(){
   const n=state.stitches;
-  $("#title").textContent=state.rug?"Květinový koberec":yarns[state.yarn].name+" šála";
-  $("progress").value=n;
-  $("#rows").textContent=n+" / 36";
+  const flower=designs[state.design];
+  $("#work").classList.toggle("flower",Boolean(state.design));
+  $("#title").textContent=state.design?flower.name+" · koberec":
+    state.rug?"Květinový koberec":yarns[state.yarn].name+" šála";
+  if(state.design)flowerProgress();
+  else {
+    $("progress").max=36;
+    $("progress").value=n;
+    $("#rows").textContent=n+" / 36";
+  }
   const hint=$("#hint");
   hint.replaceChildren();
-  if(n===0) button(hint,state.rug?"Plést šálu":"Plést koberec",()=>{
-    state.rug=!state.rug;save();workshop();
-  });
+  if(n===0 && !state.pieces)
+    button(hint,state.design?"Změnit šablonu":"Plést koberec",chooseTemplate);
   if(n===36) {
     button(hint,"Prodávat",()=>finish(1));
     if(state.rug) button(hint,"Vzít domů",()=>finish(6));
+  } else if(state.design) {
+    const part=activePiece()===flower.petals?"střed":"lístek";
+    element(hint,"span","Obtáhni "+part+" od šipky jedním tahem.","tip");
+    if(state.pieces)element(hint,"span","Další část vyber na koberci.","tip");
   } else element(hint,"span","Obtáhni vzor od šipky jedním tahem","tip");
   draw();
 }
 function finish(destination){
-  (state.rug?state.rugs:state.stock)[state.yarn]++;
+  if(state.stitches!==36 || state.yarn===null)return;
+  if(state.rug)state.rugs[state.design*3+state.yarn]++;
+  else state.stock[state.yarn]++;
+  state.design=state.pieces=0;
   state.yarn=null;
   state.rug=false;
   state.stitches=0;
@@ -212,6 +250,7 @@ function stop(){
 canvas.onpointerdown=e=>{
   if(!e.isPrimary || state.stitches===36 || e.button!==0)return;
   const p=coords(e),path=currentPattern();
+  if(state.design && p[0]>390)return selectPiece(p);
   if(dist(p,path[state.stitches])>35)return notify("Začni na bílé šipce.");
   drag={id:e.pointerId,p,path,n:state.stitches,ink:path.slice(0,state.stitches+1)};
   canvas.setPointerCapture(e.pointerId);
@@ -231,14 +270,17 @@ function trace(e){
     }
     if(t>=.88 || (t>.48 && dist(q,b)<14)){
       if(++drag.n===36){
-        drag=null;state.stitches=36;save();workshop();return;
+        completeStroke();return;
       }
     }
   }
   drag.p=p;
   if(dist(drag.ink.at(-1),p)>2)drag.ink.push(p);
-  $("progress").value=drag.n;
-  $("#rows").textContent=drag.n+" / 36";
+  if(state.design)flowerProgress();
+  else {
+    $("progress").value=drag.n;
+    $("#rows").textContent=drag.n+" / 36";
+  }
   draw();
 }
 canvas.onpointermove=trace;
@@ -300,10 +342,10 @@ function stall() {
   }
   state.rugs.forEach((amount,i)=>{
     if(!amount)return;
-    const price=yarns[i].sale+7;
-    lineItem(0,"Koberec × "+amount,"Prodat za "+price,()=>{
+    const price=yarns[i%3].sale+7;
+    lineItem(0,rugName(i)+" × "+amount,"Prodat za "+price,()=>{
       state.rugs[i]--;state.money+=price;state.customer=1-state.customer;update("Prodáno!");
-    },"y"+i);
+    },"y"+(i%3));
   });
   if(state.flowers)lineItem(3,"Květiny × "+state.flowers,"Prodat za 4",()=>{
     state.flowers--;state.money+=4;update("Prodáno! +4 mince");
@@ -389,13 +431,9 @@ function home(){
     const rug=element(room,"canvas","","carpet");
     rug.width=440;rug.height=320;
     const c=rug.getContext("2d");
-    c.fillStyle=yarns[state.floor-1].colors[1];
-    c.fillRect(0,0,440,320);
-    c.strokeStyle="#ffe192";c.lineWidth=12;
-    c.strokeRect(12,12,416,296);
-    c.beginPath();
-    for(const [x,y] of pattern(true))c.lineTo(x-180,y);
-    c.stroke();
+    c.translate(220,160);
+    paintRug(c,state.floor-1);
+    rug.setAttribute("aria-label",rugName(state.floor-1));
   }
   if(state.vase)element(room,"span","🌻","vase");
   const controls=element(paper,"div","","decor");
@@ -405,7 +443,7 @@ function home(){
       state.rugs[state.floor-1]++;state.floor=0;update("Koberec je zpátky v košíku.");
     });
     state.rugs.forEach((amount,i)=>{
-      if(amount) button(controls,"Položit koberec · "+yarns[i].name+" příze",()=>{
+      if(amount) button(controls,"Položit · "+rugName(i),()=>{
         if(state.floor)state.rugs[state.floor-1]++;
         state.rugs[i]--;state.floor=i+1;update("Koberec je na místě.");
       });

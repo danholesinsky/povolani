@@ -149,3 +149,19 @@ button:disabled {background:#d9e3be;color:#31503b;box-shadow:none}
   #tools button {font-size:14px;padding:.2em .3em}
   #hint {gap:3px}
 }
+.templates {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5em}
+.templates button {flex-direction:column;background:#ffdfaa;padding:.75em .4em;border:2px solid #d39250}
+.templates canvas {display:block;width:100%;height:auto}
+.templates small {font-weight:500}
+@media(max-width:550px){
+  .templates {grid-template-columns:1fr}
+  .templates button {display:grid;grid-template-columns:38% auto;padding:.3em}
+  .templates canvas {grid-row:span 2}
+  #work.flower .sign h2 {font-size:21px}
+}
+.decor button {white-space:normal}
+#work.flower #hint {font-size:clamp(14px,1.9vmin,18px)}
+@media(max-width:600px){
+  #work.flower #loom {height:auto;max-height:48%;top:51%}
+}
+.joining {position:fixed;pointer-events:none;z-index:2}
