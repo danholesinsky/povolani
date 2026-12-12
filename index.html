@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>povolani</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./game.js"></script>
+</head>
+<body>
+  <main>
+    <h1>povolani</h1>
+    <button type="button" aria-expanded="false" aria-controls="message">
+      <svg viewBox="0 0 260 210" aria-hidden="true">
+        <ellipse cx="130" cy="188" rx="100" ry="9" fill="#eadbb9"/>
+        <g stroke="#203452" stroke-width="6" stroke-linejoin="round">
+          <path d="M92 75V47Q92 32 107 32H153Q168 32 168 47V75H151V50H109V75Z" fill="#ffbf40"/>
+          <rect x="30" y="65" width="200" height="120" rx="20" fill="#ef6747"/>
+          <g class="lid">
+            <path d="M30 90Q30 65 50 65H210Q230 65 230 90V100Q230 118 210 118H50Q30 118 30 100Z" fill="#ff8964"/>
+            <rect x="111" y="103" width="38" height="31" rx="7" fill="#ffcb4e"/>
+          </g>
+          <g class="stars" fill="#ffcc47">
+            <path d="M130 42L146 77L185 81L156 108L164 145L130 126L96 145L104 108L75 81L114 77Z"/>
+            <path d="M47 13L53 29L69 35L53 41L47 57L41 41L25 35L41 29Z"/>
+            <path d="M211 23L216 35L228 40L216 45L211 57L206 45L194 40L206 35Z"/>
+          </g>
+        </g>
+      </svg>
+      <span>Otevřít kufřík</span>
+    </button>
+    <p id="message" hidden>Hru teprve připravujeme.</p>
+  </main>
+</body>
+</html>
