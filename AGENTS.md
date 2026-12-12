@@ -31,3 +31,11 @@ Tento seznam popisuje cílové nastavení. Skutečný stav ověř na GitHubu.
 ## Pracovní postup
 
 Komunikuj česky. Pracuj jen v repozitáři `danholesinsky/povolani`. Průběžně testuj, commituj a pushuj na `main`. Po pushi ověř úspěch nasazení daného commitu a funkčnost veřejné stránky.
+
+## 3D zobrazení
+
+Městečko používá lokální sestavení Three.js 0.187.0 z npm (licence MIT v `three.LICENSE`). Při aktualizaci ověř závislosti přes npm audit v oddělené pracovní složce. V ní vytvoř vstup vendor.js s tímto obsahem a sestav jej přes esbuild 0.28.2 příkazem `esbuild vendor.js --bundle --format=iife --global-name=T --minify --outfile=three.min.js`. Do projektu přenes jen výstup a licenci. Prověř i nabídku míst při nedostupném WebGL 2.
+
+```js
+export {WebGLRenderer,Scene,PerspectiveCamera,Fog,Color,HemisphereLight,DirectionalLight,Mesh,MeshStandardMaterial,MeshLambertMaterial,Group,Vector3,BoxGeometry,SphereGeometry,CylinderGeometry,ConeGeometry,IcosahedronGeometry,BufferAttribute,Matrix4,InstancedMesh,Object3D} from 'three';
+```

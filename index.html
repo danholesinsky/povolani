@@ -5,10 +5,20 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Povolání</title>
-  <link rel="stylesheet" href="./style.css?v=2">
-  <script defer src="./game.js?v=2"></script>
+  <link rel="icon" href="./ikony.webp">
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script defer src="./three.min.js"></script>
+  <script defer src="./town.js?v=3"></script>
+  <script defer src="./game.js?v=3"></script>
 </head>
 <body>
+  <div id="town">
+    <canvas id="view" aria-label="Městečko"></canvas>
+    <div id="labels"></div>
+    <div id="stick" aria-label="Řízení postavy"><div></div></div>
+    <button id="places">Kam jít?</button>
+    <button id="enter" class="action" hidden></button>
+  </div>
   <header>
     <h1><i class="art a0"></i>Povolání</h1>
     <div class="wallet">
@@ -22,7 +32,7 @@
         <h2 id="title"></h2>
         <div class="progress"><progress max="36"></progress><b id="rows"></b></div>
       </div>
-      <canvas width="1600" height="640" aria-label="Pleť tažením přes oka na jehlici"></canvas>
+      <canvas id="loom" width="1600" height="640" aria-label="Obtáhni vzor na látce"></canvas>
       <div id="hint" aria-live="polite"></div>
     </section>
     <section id="paper" hidden></section>

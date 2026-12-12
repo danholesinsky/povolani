@@ -8,25 +8,31 @@ const yarns = [
 ];
 const key = "povolani:hra1";
 const initial = {money:5, food:2, yarn:0, stitches:0, stock:[0,0,0], customer:0, care:[0,0], leaves:3};
+const extra = {rug:false, rugs:[0,0,0], floor:0, flowers:0, vase:false, growth:0, safari:[0,0,0], shifts:0};
+function validExtra(s) {
+  return typeof s.rug==="boolean" && Array.isArray(s.rugs) && s.rugs.length===3 && s.rugs.every(count) &&
+    between(s.floor,3) && count(s.flowers) && typeof s.vase==="boolean" && between(s.growth,4) &&
+    Array.isArray(s.safari) && s.safari.length===3 && s.safari.every(n=>between(n,3)) && count(s.shifts);
+}
 const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 999999;
 const between = (n,max) => count(n) && n <= max;
 function load() {
   try {
-    const s = JSON.parse(localStorage.getItem(key));
-    if (s && Object.keys(s).length === Object.keys(initial).length &&
+    const raw = JSON.parse(localStorage.getItem(key));
+    const s = {...extra,...raw};
+    if (validExtra(s) && Object.keys(s).length === Object.keys(initial).length + Object.keys(extra).length &&
         count(s.money) && count(s.food) && between(s.customer,1) &&
         Array.isArray(s.stock) && s.stock.length === 3 && s.stock.every(count) &&
         Array.isArray(s.care) && s.care.length === 2 && s.care.every(n => between(n,3)) &&
         between(s.leaves,3) && between(s.stitches,36) &&
         (s.yarn === null ? s.stitches === 0 : between(s.yarn,2))) return s;
   } catch { /* Bez úložiště lze hrát do zavření stránky. */ }
-  return initial;
+  return {...initial,...extra};
 }
 const state = load();
-let page = 0, timer, drag = null;
-const canvas = $("canvas"), ctx = canvas.getContext("2d");
+let page = -1, timer, drag = null;
+const canvas = $("#loom"), ctx = canvas.getContext("2d");
 const paper = $("#paper");
-const names = ["Pletení","Stánek","Obchod","Park"];
 function element(parent, tag, text="", cls="") {
   const node = document.createElement(tag);
   node.className = cls;
@@ -53,154 +59,188 @@ function save() {
   catch { notify("Postup se nepodařilo uložit."); }
 }
 function show(index) {
-  drag = null;
+  stop();
   page = index;
   $("#toast").hidden = true;
   render();
   paper.scrollTop = 0;
 }
-names.forEach((name,index) => {
-  const tab = button($("nav"),"",() => show(index),"");
-  icon(tab,index);
-  element(tab,"span",name);
-});
+const sites=[[0,"Dílna"],[2,"Obchůdek"],[4,"Safari"],[5,"Zahrada"],[6,"Domeček"],[3,"Park"],[7,"Povolání"]];
+let town;
+try { town=makeTown(sites,show); }
+catch { page=8; notify("3D není dostupné. Vyber místo ze seznamu."); }
+$("#places").onclick=()=>show(8);
+button($("nav"),"← Městečko",()=>show(town?-1:8),"");
+button($("nav"),"Kam jít?",()=>show(8),"");
 function render() {
-  $("#money").textContent = state.money;
-  $("#food").textContent = state.food;
-  Array.from($("nav").children).forEach((tab,i) => {
-    if (i === page) tab.setAttribute("aria-current","page");
-    else tab.removeAttribute("aria-current");
-  });
-  const working = page === 0 && state.yarn !== null;
-  $("#work").hidden = !working;
-  paper.hidden = working;
+  $("#money").textContent=state.money;
+  $("#food").textContent=state.food;
+  document.body.classList.toggle("outside",page===-1);
+  $("#town").hidden=page!==-1;
+  town?.setActive(page===-1);
+  const working=page===0 && state.yarn!==null;
+  $("#work").hidden=!working;
+  paper.hidden=working || page===-1;
   paper.replaceChildren();
-  if (working) workshop();
-  else if (page === 1) stall();
-  else if (page === 3) park();
-  else shop();
+  if(working) workshop();
+  else if(page===1 || page===2) market();
+  else if(page===3) park();
+  else if(page===4) safari();
+  else if(page===5) garden();
+  else if(page===6) home();
+  else if(page===7) professions();
+  else if(page===8) map();
+  else if(page===0) {
+    element(paper,"h2","Dílna");
+    element(paper,"p","Na další výrobek potřebuješ klubko příze.");
+    button(paper,"Koupit přízi",()=>show(2));
+    button(paper,"Prodávat",()=>show(1));
+  }
 }
 function update(message) {
   save();
   render();
   notify(message);
 }
-
-// Šest ok v řadě, střídavě zleva a zprava.
-const row = () => Math.floor(state.stitches / 6);
-const column = () => row()%2 ? 5-state.stitches%6 : state.stitches%6;
-const center = i => 225 + i*70;
-function workshop() {
-  const done = state.stitches === 36;
-  $("#title").textContent = yarns[state.yarn].name+" šála";
-  $("progress").value = state.stitches;
-  $("#rows").textContent = row()+" / 6 řad";
-  const hint = $("#hint");
-  hint.replaceChildren();
-  if (done) {
-    button(hint,"Odnést šálu na stánek →",() => {
-      state.stock[state.yarn]++;
-      state.yarn = null;
-      state.stitches = 0;
-      save();
-      show(1);
-    });
-  } else {
-    element(hint,"span",row()%2 ? "← Táhni přes oka doleva" : "Táhni přes oka doprava →","tip");
+function map(){
+  element(paper,"h2","Kam půjdeme?");
+  if(town) element(paper,"p","Vlevo dole řídíš postavu. Tahem po krajině se rozhlédneš.");
+  for(const [id,name] of sites) {
+    const item=element(paper,"div","","line");
+    element(item,"span",name);
+    if(town) button(item,"Dojít",()=>{show(-1);town.go(id);},"");
+    button(item,"Vstoupit",()=>show(id));
   }
-  draw();
 }
 
-function line(path,color,width) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.stroke(new Path2D(path));
+// Each stitch follows a short segment of the pattern. Turns cannot be skipped.
+function pattern(rug) {
+  const points=[];
+  if(rug) {
+    for(let i=0;i<=36;i++){
+      const a=i*Math.PI/18;
+      const r=94-34*Math.cos(6*a);
+      points.push([400+1.32*r*Math.sin(a),160-r*Math.cos(a)]);
+    }
+  } else {
+    for(let i=0;i<=36;i++){
+      const f=i%12;
+      points.push([115+i*570/36,160+75*Math.cos(f*Math.PI/6)]);
+    }
+  }
+  return points;
 }
-function thread(path,colors,width) {
-  line(path,colors[0],width);
-  line(path,colors[1],width*.8);
-  ctx.save();
-  ctx.translate(-width*.09,-width*.15);
-  line(path,colors[2],width*.29);
-  ctx.restore();
+const currentPattern=()=>pattern(state.rug);
+function stroke(points,color,width) {
+  ctx.beginPath();
+  points.forEach(([x,y])=>ctx.lineTo(x,y));
+  ctx.strokeStyle=color;
+  ctx.lineWidth=width;
+  ctx.stroke();
 }
 function draw() {
+  const [dark,mid,light]=yarns[state.yarn].colors;
+  const points=currentPattern(),n=state.stitches;
   ctx.setTransform(2,0,0,2,0,0);
   ctx.clearRect(0,0,800,320);
-  ctx.lineCap = ctx.lineJoin = "round";
-  const colors = yarns[state.yarn].colors;
-  const cream = ["#b46c37","#ffdd99","#fff7d4"];
-  const finished = row() === 6;
-  const x = center(column());
-  const height = 60+row()*18;
-  ctx.save();
-  ctx.shadowColor = "#6b33167a";
-  ctx.shadowBlur = 16;
-  ctx.shadowOffsetY = 12;
-  ctx.fillStyle = colors[0];
-  ctx.fillRect(191,115,418,height);
-  if (!finished) {
-    thread("M-12 180 C94 214 36 96 114 154 S61 240 90 181 Q115 132 202 137",colors,10);
-    thread("M104 108 H694",["#79361d","#dc883e","#ffdd91"],20);
+  ctx.lineCap=ctx.lineJoin="round";
+  const x=state.rug?188:64,y=state.rug?6:34;
+  ctx.fillStyle=dark;
+  ctx.beginPath();
+  ctx.roundRect(x,y,800-2*x,320-2*y,20);
+  ctx.fill();
+  for(let j=y+10;j<320-y-4;j+=13){
     ctx.beginPath();
-    ctx.arc(99,108,19,0,Math.PI*2);
-    ctx.fillStyle="#a44b25";
-    ctx.fill();
-    line("M89 102 Q96 91 105 99","#ffc171",6);
-  }
-  ctx.restore();
-  for(let i=0;i<18;i++) {
-    const cx=201.5+i*23.35;
-    for(let j=0;j<height/18;j++) {
-      const cy=115+height-j*18;
-      const palette = j === 1 || (j === 5 && i%3===1) ? cream : colors;
-      thread("M"+(cx-7)+" "+(cy-15)+" q0 8 7 15 q7 -7 7 -15",palette,12);
+    for(let i=x+12;i<800-x-9;i+=14){
+      ctx.moveTo(i-5,j-3);ctx.lineTo(i,j+4);ctx.lineTo(i+5,j-3);
     }
+    ctx.strokeStyle=mid;ctx.lineWidth=6;ctx.stroke();
   }
-  if(finished) return;
-  for(let i=0;i<6;i++) {
-    const cx=center(i);
-    const knitted = row()%2 ? i>column() : i<column();
-    const loop="M"+(cx-15)+" 129 C"+(cx-55)+" 37 "+(cx+55)+" 37 "+(cx+15)+" 129";
-    if(i===column()) line(loop,"#fff9ce",34);
-    thread(loop,knitted ? cream : colors,22);
+  ctx.setLineDash([6,7]);
+  stroke(points,"#fff5cf",5);
+  ctx.setLineDash([]);
+  stroke(points.slice(0,n+1),dark,18);
+  stroke(points.slice(0,n+1),"#ffda57",12);
+  stroke(points.slice(0,n+1),"#fff5bc",4);
+  if(n<36) {
+    const [a,b]=points[n], [u,v]=points[n+1];
+    ctx.fillStyle="#fffbea";ctx.beginPath();ctx.arc(a,b,21,0,Math.PI*2);ctx.fill();
+    ctx.save();ctx.translate(a,b);ctx.rotate(Math.atan2(v-b,u-a));
+    stroke([[-6,-9],[6,0],[-6,9]],"#206453",6);
+    ctx.restore();
   }
-  line("M"+x+" 9 v26 m-13 -13 l13 13 13 -13","#87401f",15);
-  line("M"+x+" 9 v26 m-13 -13 l13 13 13 -13","#fff9ce",8);
 }
-
-function stitch(event) {
-  if (drag !== event.pointerId || state.stitches === 36) return;
-  const rect = canvas.getBoundingClientRect();
-  const x = (event.clientX-rect.left)*800/rect.width;
-  const y = (event.clientY-rect.top)*320/rect.height;
-  if (y<20 || y>190 || x<155 || x>645) return;
-  if (Math.abs(x-center(column())) > 37 && (event.type === "pointerdown" || state.stitches%6 === 0)) return;
-  const direction = row()%2 ? -1 : 1;
-  if ((x-center(column()))*direction < -35) return;
-  do {
-    state.stitches++;
-    if (state.stitches%6 === 0) {
-      drag = null;
-      break;
-    }
-  } while ((x-center(column()))*direction >= -25);
+function workshop(){
+  const n=state.stitches;
+  $("#title").textContent=state.rug?"Květinový koberec":yarns[state.yarn].name+" šála";
+  $("progress").value=n;
+  $("#rows").textContent=n+" / 36";
+  const hint=$("#hint");
+  hint.replaceChildren();
+  if(n===0) button(hint,state.rug?"Plést šálu":"Plést koberec",()=>{
+    state.rug=!state.rug;save();workshop();
+  });
+  if(n===36) {
+    button(hint,"Prodávat",()=>finish(1));
+    if(state.rug) button(hint,"Vzít domů",()=>finish(6));
+  } else element(hint,"span","Táhni od šipky po vzoru","tip");
+  draw();
+}
+function finish(destination){
+  (state.rug?state.rugs:state.stock)[state.yarn]++;
+  state.yarn=null;
+  state.rug=false;
+  state.stitches=0;
   save();
-  workshop();
+  show(destination);
 }
-canvas.onpointerdown = event => {
-  if (!event.isPrimary || event.button !== 0) return;
-  drag = event.pointerId;
-  canvas.setPointerCapture(drag);
-  stitch(event);
+function coords(e) {
+  const r=canvas.getBoundingClientRect();
+  return [(e.clientX-r.left)*800/r.width,(e.clientY-r.top)*320/r.height];
+}
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+function stop(){drag=null;}
+canvas.onpointerdown=e=>{
+  if(!e.isPrimary || state.stitches===36 || e.button!==0)return;
+  const p=coords(e);
+  if(dist(p,currentPattern()[state.stitches])>32)return;
+  drag={id:e.pointerId,p};
+  canvas.setPointerCapture(e.pointerId);
 };
-canvas.onpointermove = stitch;
-function stop() { drag = null; }
-canvas.onlostpointercapture = canvas.onpointercancel = canvas.onpointerup = stop;
+canvas.onpointermove=e=>{
+  if(!drag || e.pointerId!==drag.id)return;
+  const path=currentPattern(),n=state.stitches;
+  const p=coords(e),from=drag.p,steps=Math.ceil(dist(p,from)/5);
+  for(let i=1;i<=steps;i++){
+    const q=from.map((v,k)=>v+(p[k]-v)*i/steps);
+    const a=path[state.stitches],b=path[state.stitches+1];
+    if(dist(q,b)<=Math.min(18,dist(a,b)*.62)){
+      if(++state.stitches===36){stop();break;}
+    } else if(dist(q,a)>dist(a,b)+21) {stop();break;}
+  }
+  if(drag)drag.p=p;
+  if(n!==state.stitches){
+    save();
+    if(n===0 || state.stitches===36) workshop();
+    else {
+      $("progress").value=state.stitches;
+      $("#rows").textContent=state.stitches+" / 36";
+      draw();
+    }
+  }
+};
+canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=stop;
 document.addEventListener("visibilitychange",stop);
 window.addEventListener("pagehide",stop);
 window.addEventListener("resize",stop);
 
+function market(){
+  element(paper,"h2","Obchůdek");
+  const pair=element(paper,"div","","pair");
+  for(const [id,label] of [[2,"Kupovat"],[1,"Prodávat"]])
+    button(pair,label,()=>show(id),id===page?"action":"");
+  if(page===1)stall();else shop();
+}
 function lineItem(id,label,action,handler,cls="") {
   const item = element(paper,"div","","line");
   icon(item,id,cls);
@@ -213,9 +253,8 @@ function buy(price,onSuccess) {
   onSuccess();
 }
 function shop() {
-  element(paper,"h2",page===0 ? "Vyber klubko na šálu" : "Obchůdek");
   if(state.yarn !== null) {
-    element(paper,"p","Nejdřív dokonči šálu a odnes ji na stánek.");
+    element(paper,"p","V dílně už máš připravenou přízi.");
     button(paper,"Zpět do dílny",() => show(0));
   } else {
     yarns.forEach((y,i) => lineItem(0,y.name+" příze · za šálu "+y.sale+" mincí",
@@ -231,14 +270,23 @@ function shop() {
   }));
 }
 function stall() {
-  element(paper,"h2","Můj stánek");
   const pair=element(paper,"div","","pair");
   icon(pair,6+state.customer,"portrait");
-  element(pair,"p",state.customer ? "Pan Karel by rád šálu na procházku." : "Anička shání šálu pro maminku.");
-  if(!state.stock.some(Boolean)) {
-    element(paper,"p","Na stánku zatím nemáš žádné šály.");
+  element(pair,"p",state.customer ? "Pan Karel si prohlíží tvůj stánek." : "Anička hledá dárek pro maminku.");
+  if(!state.stock.some(Boolean) && !state.rugs.some(Boolean) && !state.flowers) {
+    element(paper,"p","Zatím nemáš nic k prodeji.");
     button(paper,"Do dílny",() => show(0));
   }
+  state.rugs.forEach((amount,i)=>{
+    if(!amount)return;
+    const price=yarns[i].sale+7;
+    lineItem(0,"Koberec × "+amount,"Prodat za "+price,()=>{
+      state.rugs[i]--;state.money+=price;state.customer=1-state.customer;update("Prodáno!");
+    },"y"+i);
+  });
+  if(state.flowers)lineItem(3,"Květiny × "+state.flowers,"Prodat za 4",()=>{
+    state.flowers--;state.money+=4;update("Prodáno! +4 mince");
+  });
   state.stock.forEach((amount,i) => {
     if (!amount) return;
     const yarn=yarns[i];
@@ -297,5 +345,137 @@ function park() {
       update("Čeká tě další den v parku.");
     });
   }
+}
+function garden(){
+  element(paper,"h2","Zahrada");
+  element(paper,"div",["🪴","🌱","🌿","🌷","🌻"][state.growth],"big");
+  element(paper,"p","Květiny v košíku · "+state.flowers);
+  button(paper,["Zasadit semínko","Zalít","Přihnojit","Znovu zalít","Sklidit slunečnici"][state.growth],()=>{
+    if(++state.growth===5) {
+      state.growth=0;state.flowers++;
+      notify("Slunečnice je v košíku!");
+    }
+    save();render();
+  });
+  const pair=element(paper,"div","","pair");
+  button(pair,"Vyzdobit domeček",()=>show(6),"");
+  button(pair,"Prodávat",()=>show(1),"");
+}
+function home(){
+  element(paper,"h2","Můj domeček");
+  const room=element(paper,"div","","room");
+  if(state.floor){
+    const rug=element(room,"canvas","","carpet");
+    rug.width=440;rug.height=320;
+    const c=rug.getContext("2d");
+    c.fillStyle=yarns[state.floor-1].colors[1];
+    c.fillRect(0,0,440,320);
+    c.strokeStyle="#ffe192";c.lineWidth=12;
+    c.strokeRect(12,12,416,296);
+    c.beginPath();
+    for(const [x,y] of pattern(true))c.lineTo(x-180,y);
+    c.stroke();
+  }
+  if(state.vase)element(room,"span","🌻","vase");
+  const controls=element(paper,"div","","decor");
+  button(controls,"Vyzdobit domeček",()=>{
+    controls.replaceChildren();
+    if(state.floor) button(controls,"Srolovat koberec",()=>{
+      state.rugs[state.floor-1]++;state.floor=0;update("Koberec je zpátky v košíku.");
+    });
+    state.rugs.forEach((amount,i)=>{
+      if(amount) button(controls,"Položit koberec · "+yarns[i].name+" příze",()=>{
+        if(state.floor)state.rugs[state.floor-1]++;
+        state.rugs[i]--;state.floor=i+1;update("Koberec je na místě.");
+      });
+    });
+    if(!state.floor && !state.rugs.some(Boolean))button(controls,"Do dílny pro koberec",()=>show(0));
+    if(state.vase || state.flowers)button(controls,state.vase?"Uklidit květinu":"Umístit květinu",()=>{
+      state.flowers+=state.vase?1:-1;state.vase=!state.vase;save();render();
+    });
+    else button(controls,"Vypěstovat květinu",()=>show(5));
+    controls.lastChild.scrollIntoView({block:"nearest"});
+  });
+}
+function safari(){
+  element(paper,"h2","Safari");
+  element(paper,"p","Postarej se o zvířata a získej za každý úkol 2 mince.");
+  ["🦒 Žirafa","🦓 Zebra","🐘 Slon"].forEach((name,i)=>{
+    const line=element(paper,"div","","line");
+    element(line,"span",name,"animal");
+    const step=state.safari[i];
+    if(step===3) return element(line,"b","Hotovo ♥");
+    const feed=step===2;
+    button(line,feed ? (state.food?"Nakrm mě":"Koupit jídlo") :
+      [["Doplnit vodu","Uklidit výběh"],["Vyčesat","Přinést seno"],["Osprchovat","Přinést míč"]][i][step],()=>{
+      if(feed && !state.food)return show(2);
+      if(feed)state.food--;
+      state.money+=2;state.safari[i]++;update("Děkuji! +2 mince");
+    });
+  });
+  if(state.safari.every(n=>n===3))button(paper,"Další směna",()=>{
+    state.safari.fill(0);save();render();
+  });
+}
+const jobs=[
+  ["Pekař","mouka","těsto","chléb"],["Cukrář","korpus","krém","dort"],["Kuchař","zelenina","hrnec","polévka"],
+  ["Pizzař","těsto","rajčata","pizza"],["Číšník","objednávka","tác","účet"],["Barista","zrnka","mlýnek","espresso"],
+  ["Včelař","úl","plást","med"],["Sadař","strom","jablka","mošt"],["Farmář","pole","obilí","sklizeň"],
+  ["Mlynář","obilí","mlýn","mouka"],["Rybář","prut","návnada","úlovek"],["Květinář","růže","stuha","kytice"],
+  ["Truhlář","prkno","hoblík","stůl"],["Hrnčíř","hlína","kruh","váza"],["Švec","kůže","nit","boty"],
+  ["Krejčí","látka","nůžky","kabát"],["Zlatník","zlato","drahokam","prsten"],["Sklář","písek","pec","sklenice"],
+  ["Zedník","cihly","malta","zeď"],["Architekt","náčrt","plán","dům"],["Malíř","plátno","štětec","obraz"],
+  ["Sochař","kámen","dláto","socha"],["Fotograf","fotoaparát","úsměv","fotka"],["Spisovatel","nápad","rukopis","kniha"],
+  ["Novinář","rozhovor","článek","noviny"],["Knihovník","kniha","štítek","police"],["Hudebník","noty","housle","koncert"],
+  ["Zpěvák","text","mikrofon","píseň"],["Herec","scénář","kostým","jeviště"],["Režisér","scénář","kamera","film"],
+  ["Kadeřník","šampon","hřeben","účes"],["Veterinář","štěně","vyšetření","léčba"],["Lékař","pacient","prohlídka","recept"],
+  ["Zubař","zrcátko","zub","plomba"],["Lékárník","recept","lék","pacient"],["Hasič","siréna","hadice","voda"],
+  ["Pošťák","dopis","známka","schránka"],["Kurýr","balík","adresa","doručení"],["Řidič","klíče","auto","cíl"],
+  ["Pilot","letiště","letadlo","vzlet"],["Kapitán","loď","kompas","přístav"],["Strojvedoucí","nástupiště","vlak","stanice"],
+  ["Kosmonaut","skafandr","raketa","vesmír"],["Astronom","dalekohled","hvězdy","souhvězdí"],["Geolog","skála","vzorek","minerál"],
+  ["Archeolog","vykopávky","štěteček","nález"],["Programátor","návrh","kód","hra"],["Mechanik","kolo","pumpička","jízda"],
+  ["Zahradník","semínko","voda","květina"],["Lesník","sazenice","strom","les"],["Uklízeč","kbelík","mop","čistota"]
+];
+function professions(){
+  element(paper,"h2","Povolání");
+  element(paper,"p","Vyber si práci");
+  const live=element(paper,"div","","jobs");
+  for(const [name,id] of [["Pletení",0],["Obchodování",1],["Péče v parku",3],["Safari",4],["Pěstování",5]])
+    button(live,name,()=>show(id));
+  element(paper,"h3","Paměťové směny · hotovo "+state.shifts);
+  const grid=element(paper,"div","","jobs");
+  for(const job of jobs)button(grid,job[0],()=>startJob(job),"");
+}
+function startJob([name,...order]){
+  paper.replaceChildren();
+  paper.scrollTop=0;
+  element(paper,"h2",name);
+  element(paper,"p","Zapamatuj si pořadí a pak vyber správná slova.");
+  element(paper,"h3",order.join(" → "));
+  button(paper,"Začít směnu",()=>{
+    paper.replaceChildren();
+    element(paper,"h2",name);
+    const status=element(paper,"p","Co patří na první místo?");
+    let step=0;
+    const choices=element(paper,"div","","jobs");
+    const words=new Set(order);
+    const start=Math.floor(Math.random()*jobs.length);
+    for(let i=0;words.size<6 && i<jobs.length;i++)words.add(jobs[(start+i)%jobs.length][1]);
+    const pool=Array.from(words);
+    while(pool.length){
+      const word=pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+      const pick=button(choices,word,()=>{
+        if(word!==order[step])return notify("Zkus jiné slovo.");
+        pick.disabled=true;
+        status.textContent=order.slice(0,++step).join(" → ");
+        if(step===3){
+          state.money+=5;state.shifts++;
+          update("Směna hotová! +5 mincí");
+          paper.scrollTop=0;
+        }
+      });
+    }
+    button(paper,"Znovu ukázat pořadí",()=>startJob([name,...order]),"");
+  });
 }
 render();
